@@ -1,0 +1,30 @@
+name: kuromi-tk-sweep
+on:
+  workflow_dispatch:
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        chunk: [56, 57, 58, 59, 60, 61, 62, 63, 94, 95, 96, 97, 98, 99]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tk-pkg
+      - name: Build solver
+        working-directory: tk-pkg
+        run: gcc -O3 -march=native -o solverxt solverxt.c -lm && ls -la solverxt lm.bin
+      - name: Run chunk
+        working-directory: tk-pkg
+        run: python3 shard-runner.py --chunks ${{ matrix.chunk }} --out out --workers 4 --full --sync-every 5000
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tk-chunk-${{ matrix.chunk }}
+          path: |
+            tk-pkg/out/sync/
+            tk-pkg/out/progress.json
+            tk-pkg/out/screen-parts/
