@@ -1,0 +1,24 @@
+name: kuromi-probe
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  probe:
+    strategy:
+      matrix:
+        shard: [1, 2]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe runner
+        run: |
+          { echo "shard: ${{ matrix.shard }}"; echo "nproc: $(nproc)"; free -m; uname -a; head -2 /etc/os-release; } | tee probe.txt
+      - name: Build trivial C
+        run: |
+          printf '#include <stdio.h>\nint main(void){puts("kuromi-probe ok");return 0;}\n' > probe.c
+          gcc -O3 probe.c -o probe
+          ./probe | tee -a probe.txt
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe-${{ matrix.shard }}
+          path: probe.txt
