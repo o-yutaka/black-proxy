@@ -1,0 +1,27 @@
+name: kuromi-kw-sweep
+on:
+  workflow_dispatch:
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: kw-pkg
+      - name: Build solver
+        working-directory: kw-pkg
+        run: gcc -O3 -march=native -o solverxt solverxt.c -lm && ls -la solverxt lm.bin
+      - name: Run shard
+        working-directory: kw-pkg
+        run: python3 kw-runner.py --shard ${{ matrix.shard }} --nshards 20 --out out --workers 4
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kw-shard-${{ matrix.shard }}
+          path: kw-pkg/out/
