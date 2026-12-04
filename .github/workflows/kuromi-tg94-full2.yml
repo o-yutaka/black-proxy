@@ -1,0 +1,113 @@
+name: kuromi-tg94-full2
+on:
+  workflow_dispatch:
+    inputs:
+      enum_run_id:
+        description: 'run id of the kuromi-tg94-enum run'
+        required: true
+        type: string
+      screen_run_1:
+        description: 'run id of screen2 wave 1'
+        required: true
+        type: string
+      screen_run_2:
+        description: 'run id of screen2 wave 2 (blank if none)'
+        required: false
+        type: string
+        default: ''
+      screen_run_3:
+        description: 'run id of screen2 wave 3 (blank if none)'
+        required: false
+        type: string
+        default: ''
+      screen_run_4:
+        description: 'run id of screen2 wave 4 (blank if none)'
+        required: false
+        type: string
+        default: ''
+      plo:
+        description: 'passers array range start'
+        required: true
+        type: number
+      phi:
+        description: 'passers array range end (exclusive)'
+        required: true
+        type: number
+      nshards_active:
+        description: 'active shards (<= 20)'
+        required: true
+        type: number
+        default: 20
+jobs:
+  full:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tg94-sweep-pkg
+      - name: Download enum artifacts
+        if: ${{ matrix.shard < inputs.nshards_active }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: tg94-enum-*
+          path: enum-artifacts
+          run-id: ${{ inputs.enum_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Download screen wave 1
+        if: ${{ matrix.shard < inputs.nshards_active }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: tg94-screen2-*
+          path: screen-w1
+          run-id: ${{ inputs.screen_run_1 }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Download screen wave 2
+        if: ${{ inputs.screen_run_2 != '' && matrix.shard < inputs.nshards_active }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: tg94-screen2-*
+          path: screen-w2
+          run-id: ${{ inputs.screen_run_2 }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Download screen wave 3
+        if: ${{ inputs.screen_run_3 != '' && matrix.shard < inputs.nshards_active }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: tg94-screen2-*
+          path: screen-w3
+          run-id: ${{ inputs.screen_run_3 }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Download screen wave 4
+        if: ${{ inputs.screen_run_4 != '' && matrix.shard < inputs.nshards_active }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: tg94-screen2-*
+          path: screen-w4
+          run-id: ${{ inputs.screen_run_4 }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build solver, payload and passers
+        if: ${{ matrix.shard < inputs.nshards_active }}
+        working-directory: tg94-sweep-pkg
+        run: |
+          gcc -O3 -march=native -o solverxt solverxt.c -lm
+          python3 tg94-build-payload-rem.py --enumdir ../enum-artifacts --outdir .
+          mkdir -p ../allpass
+          for d in ../screen-w1 ../screen-w2 ../screen-w3 ../screen-w4; do
+            if [ -d "$d" ]; then cp -r "$d"/* ../allpass/ 2>/dev/null || true; fi
+          done
+          python3 tg94-merge-passers.py --root ../allpass --out passers.bin
+      - name: Full completions
+        if: ${{ matrix.shard < inputs.nshards_active }}
+        working-directory: tg94-sweep-pkg
+        run: python3 tg94-runner.py --mode full --passers passers.bin --plo ${{ inputs.plo }} --phi ${{ inputs.phi }} --shard ${{ matrix.shard }} --nshards ${{ inputs.nshards_active }} --out out --workers 4
+      - name: Upload results
+        if: ${{ always() && matrix.shard < inputs.nshards_active }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: tg94-full2-${{ inputs.plo }}-${{ matrix.shard }}
+          path: tg94-sweep-pkg/out/

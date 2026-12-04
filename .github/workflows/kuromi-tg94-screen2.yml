@@ -1,0 +1,59 @@
+name: kuromi-tg94-screen2
+on:
+  workflow_dispatch:
+    inputs:
+      enum_run_id:
+        description: 'run id of the kuromi-tg94-enum run'
+        required: true
+        type: string
+      lo:
+        description: 'remainder global pair index range start'
+        required: true
+        type: number
+      hi:
+        description: 'remainder global pair index range end (exclusive)'
+        required: true
+        type: number
+      nshards_active:
+        description: 'active shards (<= 20)'
+        required: true
+        type: number
+        default: 20
+jobs:
+  screen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tg94-sweep-pkg
+      - name: Download enum artifacts
+        if: ${{ matrix.shard < inputs.nshards_active }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: tg94-enum-*
+          path: enum-artifacts
+          run-id: ${{ inputs.enum_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build solver and remainder payload
+        if: ${{ matrix.shard < inputs.nshards_active }}
+        working-directory: tg94-sweep-pkg
+        run: |
+          gcc -O3 -march=native -o solverxt solverxt.c -lm
+          python3 tg94-build-payload-rem.py --enumdir ../enum-artifacts --outdir .
+      - name: Screen shard range
+        if: ${{ matrix.shard < inputs.nshards_active }}
+        working-directory: tg94-sweep-pkg
+        run: python3 tg94-runner.py --mode screen --lo ${{ inputs.lo }} --hi ${{ inputs.hi }} --shard ${{ matrix.shard }} --nshards ${{ inputs.nshards_active }} --out out --workers 4
+      - name: Upload results
+        if: ${{ always() && matrix.shard < inputs.nshards_active }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: tg94-screen2-${{ inputs.lo }}-${{ matrix.shard }}
+          path: |
+            tg94-sweep-pkg/out/
+            tg94-sweep-pkg/ladder.json
