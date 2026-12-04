@@ -1,0 +1,26 @@
+name: kuromi-tg94-enum
+on:
+  workflow_dispatch:
+jobs:
+  enum:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tg94-enum-pkg
+      - name: Install numpy
+        run: pip install --quiet numpy
+      - name: Run enumeration shard
+        working-directory: tg94-enum-pkg
+        run: python3 round94-enum.py --cells cells-${{ matrix.shard }}.txt --outdir out
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tg94-enum-${{ matrix.shard }}
+          path: tg94-enum-pkg/out/
